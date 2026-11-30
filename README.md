@@ -1,9 +1,10 @@
 # Redirect Switcher
 
 A one-page tool for managing the wildcard redirect rules on the `kmvt15.org`
-Cloudflare zone. Each redirect is a card: enter a path like `/live` and where it
-should send visitors. New redirects are created as 302s; editing one keeps
-whatever status code it already had.
+Cloudflare zone. Each redirect is a card: enter one or more paths like `/donate`
+and `/donate-now` and where they should send visitors. Each path also matches
+with a trailing slash (`/donate/`). New redirects are created as 302s; editing
+one keeps whatever status code it already had.
 
 The app only touches rules shaped like `http*://<domain>/<path>`. Rules matching
 on anything else — such as the `pro.kmvt15.org` host redirect — are left alone

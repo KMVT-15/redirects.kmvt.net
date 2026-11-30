@@ -1,26 +1,58 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Jost (SIL OFL, see public/fonts/OFL-Jost.txt) is the self-hosted fallback for the brand fonts,
+   which come from KMVT's Adobe Fonts kit (linked in the layout). */
+@font-face { font-family: "Jost"; font-weight: 400; font-display: swap; src: url(/fonts/jost-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Jost"; font-weight: 500; font-display: swap; src: url(/fonts/jost-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Jost"; font-weight: 700; font-display: swap; src: url(/fonts/jost-latin-700-normal.woff2) format("woff2"); }
+
+/* KMVT 2026 brand tokens (STYLE.md). */
+@theme {
+  --color-kmvt-purple: #7a257a;
+  --color-kmvt-purple-dark: color-mix(in srgb, #7a257a 85%, black);
+  --color-kmvt-blue: #5275ba;
+
+  --color-ink: #231f2a;
+  --color-muted: #6f6a76;
+  --color-card: #f5f4f2;
+  --color-card-border: #e4e1e6;
+
+  --color-accent-red: #c4332b;
+
+  --font-heading: "brandon-grotesque", "Brandon Grotesque", "Jost", system-ui, sans-serif;
+  --font-body: "futura-pt", "Futura PT", "Jost", system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    @apply bg-white font-body text-lg leading-relaxed text-ink;
+  }
+  h1, h2, h3 {
+    @apply font-heading font-bold text-kmvt-purple;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-kmvt-blue;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+@layer components {
+  .btn {
+    @apply inline-flex h-11 items-center justify-center rounded-md border border-card-border bg-white px-5 font-heading text-base leading-none font-bold text-ink transition-colors duration-150 ease-out hover:bg-card disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-kmvt-purple bg-kmvt-purple text-white hover:bg-kmvt-purple-dark disabled:hover:bg-kmvt-purple;
+  }
+  .btn-sm {
+    @apply h-9 px-3.5 text-sm;
+  }
+  .input {
+    @apply h-11 w-full min-w-0 rounded-md border border-card-border bg-white px-3 text-base text-ink transition-colors duration-150 ease-out placeholder:text-muted focus:border-kmvt-purple focus:ring-4 focus:ring-kmvt-purple/15 focus:outline-none;
+  }
+  .label {
+    @apply font-heading text-sm leading-tight font-bold text-muted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
 }

@@ -37,3 +37,10 @@ export function normalizePath(input: string) {
   if (path === "/") throw new Error("Enter a path like /live — redirecting the whole site isn't allowed here");
   return path;
 }
+
+export function normalizePaths(inputs: unknown) {
+  const filled = Array.isArray(inputs) ? inputs.map(String).filter((input) => input.trim()) : [];
+  const paths = [...new Set(filled.map(normalizePath))];
+  if (!paths.length) throw new Error("Enter a path like /live");
+  return paths;
+}

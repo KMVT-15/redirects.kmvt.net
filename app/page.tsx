@@ -29,16 +29,20 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-5 p-6 sm:justify-center">
-      <header>
-        <h1 className="text-2xl font-semibold">Redirects</h1>
-        <p className="text-sm opacity-70">
-          Choose where short links on {data ? data.domain : "your site"} send visitors.
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-16 sm:py-24">
+      <header className="mb-5">
+        <h1 className="text-[clamp(2.25rem,3vw+1.25rem,3.5rem)] leading-[1.05]">Redirects</h1>
+        <p className="mt-3 max-w-[68ch]">
+          Choose where redirect URLs on {data ? data.domain : "your site"} send visitors.
         </p>
       </header>
 
-      {!data && !error && <p className="text-sm opacity-60">Loading…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {!data && !error && <p className="text-muted">Loading…</p>}
+      {error && (
+        <p className="text-base text-accent-red" role="alert">
+          {error}
+        </p>
+      )}
 
       {data?.redirects.map((redirect) => (
         <Card
@@ -62,11 +66,8 @@ export default function Home() {
       )}
 
       {data && !drafting && (
-        <button
-          onClick={() => setDrafting(true)}
-          className="self-start rounded-md border border-dashed border-black/25 px-4 py-2 text-sm transition hover:border-blue-500 hover:text-blue-600 dark:border-white/25"
-        >
-          + New redirect
+        <button onClick={() => setDrafting(true)} className="btn mt-2 self-start">
+          New redirect
         </button>
       )}
     </main>
@@ -76,20 +77,21 @@ export default function Home() {
 type CardProps = {
   domain: string;
   redirect?: Redirect;
-  onSave: (body: { path: string; targetUrl: string }) => Promise<void>;
+  onSave: (body: { paths: string[]; targetUrl: string }) => Promise<void>;
   onDelete?: () => Promise<void>;
   onCancel?: () => void;
 };
 
 function Card({ domain, redirect, onSave, onDelete, onCancel }: CardProps) {
-  const [path, setPath] = useState(redirect?.path ?? "");
+  const [paths, setPaths] = useState(redirect?.paths ?? [""]);
   const [targetUrl, setTargetUrl] = useState(redirect?.targetUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState("");
 
   const isNew = !redirect;
-  const changed = isNew || path !== redirect.path || targetUrl !== redirect.targetUrl;
+  const changed = isNew || paths.join() !== redirect.paths.join() || targetUrl !== redirect.targetUrl;
+  const setPathAt = (index: number, value: string) => setPaths((all) => all.map((p, i) => (i === index ? value : p)));
 
   function tidy(value: string, clean: (input: string) => string, apply: (result: string) => void) {
     if (!value.trim()) return;
@@ -113,54 +115,80 @@ function Card({ domain, redirect, onSave, onDelete, onCancel }: CardProps) {
     }
   }
 
-  const field =
-    "min-w-0 rounded-md border border-black/15 bg-transparent px-2 py-1 font-mono text-sm outline-none focus:border-blue-500 dark:border-white/20";
-
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        run(() => onSave({ path, targetUrl }));
+        run(() => onSave({ paths, targetUrl }));
       }}
-      className="flex flex-col gap-3 rounded-lg border border-black/10 p-4 dark:border-white/15"
+      className="flex flex-col gap-4 rounded-lg bg-card p-4 sm:p-5"
     >
-      <div className="flex items-center gap-1 font-mono text-sm">
-        <span className="shrink-0 opacity-60">{domain}</span>
-        <input
-          value={path}
-          onChange={(event) => setPath(event.target.value)}
-          onBlur={() => tidy(path, normalizePath, setPath)}
-          placeholder="/live"
-          autoFocus={isNew}
-          spellCheck={false}
-          className={`${field} flex-1`}
-        />
-        <span className="shrink-0 text-xs opacity-50">{redirect?.statusCode ?? 302}</span>
+      <div className="flex flex-col gap-1.5">
+        <span className="flex justify-between">
+          <span className="label">{paths.length > 1 ? "Redirect URLs" : "Redirect URL"}</span>
+          <span className="text-sm text-muted tabular-nums">{redirect?.statusCode ?? 302}</span>
+        </span>
+        {paths.map((path, index) => (
+          <span key={index} className="flex items-center gap-3">
+            <span className="flex min-w-0 flex-1">
+              <span className="inline-flex shrink-0 items-center rounded-l-md border border-r-0 border-card-border px-3 text-base text-muted">
+                {domain}
+              </span>
+              <input
+                value={path}
+                onChange={(event) => setPathAt(index, event.target.value)}
+                onBlur={() => tidy(path, normalizePath, (clean) => setPathAt(index, clean))}
+                placeholder="/live"
+                aria-label={`Redirect URL ${index + 1}`}
+                autoFocus={isNew ? index === 0 : index > 0 && !path}
+                spellCheck={false}
+                className="input rounded-l-none"
+              />
+            </span>
+            {paths.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setPaths((all) => all.filter((_, i) => i !== index))}
+                aria-label={`Remove ${path || "this redirect URL"}`}
+                className="text-base text-muted transition-colors duration-150 ease-out hover:text-ink"
+              >
+                Remove
+              </button>
+            )}
+          </span>
+        ))}
+        <button
+          type="button"
+          onClick={() => setPaths((all) => [...all, ""])}
+          className="self-start text-base text-muted transition-colors duration-150 ease-out hover:text-ink"
+        >
+          + Add another redirect URL
+        </button>
       </div>
 
-      <label className="flex flex-col gap-1 text-xs opacity-60">
-        Sends visitors to
+      <label className="flex flex-col gap-1.5">
+        <span className="label">Sends visitors to</span>
         <input
           value={targetUrl}
           onChange={(event) => setTargetUrl(event.target.value)}
           onBlur={() => tidy(targetUrl, normalizeUrl, setTargetUrl)}
           placeholder="youtube.com/@KMVT15/streams"
           spellCheck={false}
-          className={`${field} text-black opacity-100 dark:text-white`}
+          className="input"
         />
       </label>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={busy || !changed}
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-40"
-        >
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={busy || !changed} className="btn btn-primary btn-sm">
           {busy ? "Saving…" : isNew ? "Create" : "Save"}
         </button>
 
         {isNew ? (
-          <button type="button" onClick={onCancel} className="text-sm opacity-70 hover:opacity-100">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-base text-muted transition-colors duration-150 ease-out hover:text-ink"
+          >
             Cancel
           </button>
         ) : (
@@ -169,14 +197,18 @@ function Card({ domain, redirect, onSave, onDelete, onCancel }: CardProps) {
             disabled={busy}
             onClick={() => (confirming ? run(onDelete!) : setConfirming(true))}
             onBlur={() => setConfirming(false)}
-            className="ml-auto text-sm text-red-600 hover:underline disabled:opacity-40"
+            className="ml-auto text-base text-accent-red hover:underline disabled:opacity-50"
           >
             {confirming ? "Really delete?" : "Delete"}
           </button>
         )}
       </div>
 
-      {problem && <p className="text-sm text-red-600">{problem}</p>}
+      {problem && (
+        <p className="text-base text-accent-red" role="alert">
+          {problem}
+        </p>
+      )}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRedirect, listRedirects } from "@/lib/cloudflare";
-import { normalizePath, normalizeUrl } from "@/lib/url";
+import { normalizePaths, normalizeUrl } from "@/lib/url";
 
 export function failure(error: unknown, status: number) {
   return NextResponse.json(
@@ -18,17 +18,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { path, targetUrl } = await request.json();
+  const { paths, targetUrl } = await request.json();
 
   let clean;
   try {
-    clean = { path: normalizePath(String(path ?? "")), targetUrl: normalizeUrl(String(targetUrl ?? "")) };
+    clean = { paths: normalizePaths(paths), targetUrl: normalizeUrl(String(targetUrl ?? "")) };
   } catch (error) {
     return failure(error, 400);
   }
 
   try {
-    return NextResponse.json(await createRedirect(clean.path, clean.targetUrl));
+    return NextResponse.json(await createRedirect(clean.paths, clean.targetUrl));
   } catch (error) {
     return failure(error, 500);
   }

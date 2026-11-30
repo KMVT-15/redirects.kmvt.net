@@ -21,7 +21,7 @@ type Rule = {
 
 export type Redirect = {
   id: string;
-  path: string;
+  paths: string[];
   targetUrl: string;
   statusCode: number;
 };
@@ -53,8 +53,8 @@ async function api(path: string, init?: RequestInit) {
   return body.result;
 }
 
-function lastLiteral(expression: string) {
-  return [...expression.matchAll(RAW_STRING)].at(-1);
+function literals(expression: string) {
+  return [...expression.matchAll(RAW_STRING)].map((match) => match[2]);
 }
 
 function quote(text: string) {
@@ -62,31 +62,31 @@ function quote(text: string) {
   return `r${hashes}"${text}"${hashes}`;
 }
 
-function pathOf(rule: Rule) {
-  if (!rule.expression.includes(WILDCARD_RULE)) return null;
-  const pattern = lastLiteral(rule.expression)?.[2];
-  return pattern?.match(/^https?\*?:\/\/[^/]+(\/.+)$/)?.[1] ?? null;
+// Each path is matched with and without a trailing slash; both collapse back to one path here.
+export function pathsOf(rule: Pick<Rule, "expression">) {
+  if (!rule.expression.includes(WILDCARD_RULE)) return [];
+  const paths = literals(rule.expression).map((pattern) => pattern.match(/^https?\*?:\/\/[^/]+(\/.+?)\/?$/)?.[1]);
+  return [...new Set(paths.filter((path) => path !== undefined))];
 }
 
 function targetOf(target?: TargetUrl) {
   if (target?.value) return target.value;
-  return target?.expression ? lastLiteral(target.expression)?.[2] ?? "" : "";
+  return target?.expression ? literals(target.expression).at(-1) ?? "" : "";
 }
 
-function ruleBody(domain: string, path: string, targetUrl: string, statusCode: number) {
-  const pattern = `http*://${domain}${path}`;
+export function ruleBody(domain: string, paths: string[], targetUrl: string, statusCode: number) {
+  const patterns = paths.flatMap((path) => [`http*://${domain}${path}`, `http*://${domain}${path}/`]);
   return {
     action: "redirect",
-    expression: `(${WILDCARD_RULE} ${quote(pattern)})`,
-    description: path.replace(/^\//, ""),
+    expression: `(${patterns.map((pattern) => `${WILDCARD_RULE} ${quote(pattern)}`).join(" or ")})`,
+    description: paths.map((path) => path.slice(1)).join(", "),
     enabled: true,
     action_parameters: {
       from_value: {
         status_code: statusCode,
         preserve_query_string: false,
-        target_url: {
-          expression: `wildcard_replace(http.request.full_uri, ${quote(pattern)}, ${quote(targetUrl)})`,
-        },
+        // A static target: wildcard_replace() can only take one pattern, and a rule may have several.
+        target_url: { value: targetUrl },
       },
     },
   };
@@ -105,12 +105,12 @@ async function load() {
 
 function managed(rules: Rule[]): Redirect[] {
   return rules.flatMap((rule) => {
-    const path = pathOf(rule);
-    if (!path) return [];
+    const paths = pathsOf(rule);
+    if (!paths.length) return [];
     return [
       {
         id: rule.id,
-        path,
+        paths,
         targetUrl: targetOf(rule.action_parameters?.from_value?.target_url),
         statusCode: rule.action_parameters?.from_value?.status_code ?? 302,
       },
@@ -118,10 +118,11 @@ function managed(rules: Rule[]): Redirect[] {
   });
 }
 
-function assertPathIsFree(redirects: Redirect[], path: string, exceptId?: string) {
-  if (redirects.some((r) => r.path === path && r.id !== exceptId)) {
-    throw new Error(`There is already a redirect for ${path}`);
-  }
+// Cloudflare's wildcard operator ignores case, so /Donate and /donate are the same link.
+function assertPathsAreFree(redirects: Redirect[], paths: string[], exceptId?: string) {
+  const taken = new Set(redirects.filter((r) => r.id !== exceptId).flatMap((r) => r.paths.map((p) => p.toLowerCase())));
+  const clash = paths.find((path) => taken.has(path.toLowerCase()));
+  if (clash) throw new Error(`${clash} already has its own redirect. Delete that one first.`);
 }
 
 export async function listRedirects() {
@@ -129,29 +130,29 @@ export async function listRedirects() {
   return { domain, redirects: managed(rules) };
 }
 
-export async function createRedirect(path: string, targetUrl: string) {
+export async function createRedirect(paths: string[], targetUrl: string) {
   const { zone, domain, rulesetId, rules } = await load();
-  assertPathIsFree(managed(rules), path);
+  assertPathsAreFree(managed(rules), paths);
 
   await api(`/zones/${zone}/rulesets/${rulesetId}/rules`, {
     method: "POST",
-    body: JSON.stringify(ruleBody(domain, path, targetUrl, 302)),
+    body: JSON.stringify(ruleBody(domain, paths, targetUrl, 302)),
   });
 
   return listRedirects();
 }
 
-export async function updateRedirect(id: string, path: string, targetUrl: string) {
+export async function updateRedirect(id: string, paths: string[], targetUrl: string) {
   const { zone, domain, rulesetId, rules } = await load();
   const existing = rules.find((rule) => rule.id === id);
-  if (!existing || !pathOf(existing)) throw new Error("That redirect no longer exists");
+  if (!existing || !pathsOf(existing).length) throw new Error("That redirect no longer exists");
 
-  assertPathIsFree(managed(rules), path, id);
+  assertPathsAreFree(managed(rules), paths, id);
   const statusCode = existing.action_parameters?.from_value?.status_code ?? 302;
 
   await api(`/zones/${zone}/rulesets/${rulesetId}/rules/${id}`, {
     method: "PATCH",
-    body: JSON.stringify(ruleBody(domain, path, targetUrl, statusCode)),
+    body: JSON.stringify(ruleBody(domain, paths, targetUrl, statusCode)),
   });
 
   return listRedirects();
@@ -160,7 +161,7 @@ export async function updateRedirect(id: string, path: string, targetUrl: string
 export async function deleteRedirect(id: string) {
   const { zone, rulesetId, rules } = await load();
   const existing = rules.find((rule) => rule.id === id);
-  if (!existing || !pathOf(existing)) throw new Error("That redirect no longer exists");
+  if (!existing || !pathsOf(existing).length) throw new Error("That redirect no longer exists");
 
   await api(`/zones/${zone}/rulesets/${rulesetId}/rules/${id}`, { method: "DELETE" });
   return listRedirects();
